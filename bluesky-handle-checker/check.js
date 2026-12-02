@@ -331,8 +331,12 @@
         var apex = reg;
         extra.push(doh(fetchFn, apex, 'NS').then(function (d) {
           rep.apex = { name: apex, rcode: d.rcode, ns: d.ns || [], parked: parkingOf(d.ns || []) };
-          return { name: apex, zone: null, d: { txt: [] } };
-        }));
+          // NXDOMAIN: is the ending (TLD) itself real? Real case 2026-12-02: throwaway accounts named x.handle.invalid.yay
+          // (no ".yay" TLD) put people on modlists; "renew it" is wrong advice for a name nobody can ever register.
+          var tld = labels[labels.length - 1];
+          if (d.rcode !== 3 || tld === apex) return null;
+          return doh(fetchFn, tld, 'NS').then(function (t) { if (t.rcode === 3) rep.apex.noTld = tld; });
+        }).then(function () { return { name: apex, zone: null, d: { txt: [] } }; }));
         // Nothing resolves and the parent is a hosting service that hands out <name>.<parent>: there is no DNS for the
         // user to fix; the account was renamed, moved, deleted, or the service is down.
         if (!rep.did && reg !== h) {
@@ -536,6 +540,17 @@
     var steps = [];
     if (r.dns.error) steps.push(r.dns.error);
     if (!r.did) {
+      if (r.apex && r.apex.rcode === 3 && r.apex.noTld) {
+        return { level: 'bad', title: '.' + r.apex.noTld + ' is not a real domain ending, so this handle can never work',
+          steps: steps.concat(['There is no top-level domain ".' + r.apex.noTld + '" (DNS answers "no such domain" for it), so nobody ' +
+            'can register ' + r.apex.name + ' and there is nothing to renew or fix. Bluesky shows "Invalid Handle" for this account, ' +
+            'and always will under this name.',
+          'If it is your account: pick another handle in the app (Settings, Account, Handle; a free .bsky.social name works). ' +
+            'Your posts and followers stay, they belong to your account (DID), not the name.',
+          'If it is someone else\'s: this is not a broken domain, the name was made up. On 2026-12-02, throwaway accounts with names ' +
+            'like x.handle.invalid.yay added people to moderation lists; Bluesky suspended the ones checked here. To flag one, ' +
+            'open the list and use "Report list", or report the account from its profile.']) };
+      }
       if (r.apex && r.apex.rcode === 3) {
         return { level: 'bad', title: 'The domain ' + r.apex.name + ' does not exist right now',
           steps: steps.concat(['DNS answers "no such domain" (NXDOMAIN) for ' + r.apex.name + ', so there is nothing for Bluesky to check. ' +

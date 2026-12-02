@@ -286,6 +286,13 @@ t("domain does not exist (expired): says renew, not 'add a record'", () => run("
     assert.match(s, /expired/); assert.match(s, /host\/name "_atproto\.alice"/); assert.ok(!/No TXT record found/.test(s));
     assert.match(s, /If gone-domain\.net is not your own domain/); assert.match(s, /Settings, Account, Handle/); }));
 // Real case 2026-11-19: lloolly.sysky.club, a name under a shared domain that went NXDOMAIN. Apex handles get no "not yours" step.
+// Real case 2026-12-02: throwaway modlist accounts named <word>.handle.invalid.yay; ".yay" is not a TLD, so "renew it" is wrong.
+t("made-up TLD: 'not a real domain ending', no renew advice", () => run("together.handle.invalid.yay", { nx: ["yay"] })
+  .then((r) => { assert.strictEqual(r.apex.noTld, "yay"); assert.match(r.verdict.title, /\.yay is not a real domain ending/);
+    const s = r.verdict.steps.join(" ");
+    assert.ok(!/renew it|expired/.test(s)); assert.match(s, /Settings, Account, Handle/); assert.match(s, /Report list/); }));
+t("expired domain under a real TLD: still the expiry verdict", () => run("gone-domain.net", { nx: ["gone-domain.net"] })
+  .then((r) => { assert.ok(!r.apex.noTld); assert.match(r.verdict.title, /gone-domain\.net does not exist/); }));
 t("expired domain, handle IS the domain: no 'not your own domain' step", () => run("gone-domain.net", { nx: ["gone-domain.net"] })
   .then((r) => { assert.match(r.verdict.title, /does not exist/); assert.ok(!/not your own domain/.test(r.verdict.steps.join(" "))); }));
 t("domain exists, no record: no expiry hint", () => run("nobody.example.com", {})
